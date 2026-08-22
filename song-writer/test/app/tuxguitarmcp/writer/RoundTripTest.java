@@ -22,6 +22,7 @@ public final class RoundTripTest {
         testStructure();
         testMultipleMeasures();
         testNotesAndEffects();
+        testRemainingEffects();
         if (failures > 0) {
             System.err.println(failures + " Pruefung(en) fehlgeschlagen.");
             System.exit(1);
@@ -160,5 +161,64 @@ public final class RoundTripTest {
             }
         }
         check(tremoloNote != null && tremoloNote.getEffect().isTremoloPicking(), "Tremolo-Picking nicht erhalten");
+    }
+
+    // Deckt die restlichen Effekt-Flags ab, die testNotesAndEffects nicht prueft:
+    // ghostNote, slide, hammer, letRing, staccato, harmonic (natural/artificial), bendSemitones.
+    // Jeweils ein Beat mit genau einer Note, damit kein Akkord-Reihenfolge-Effekt (siehe
+    // testNotesAndEffects) die Zuordnung verfaelschen kann.
+    @SuppressWarnings("unchecked")
+    private static void testRemainingEffects() throws Exception {
+        String json = "{" +
+            "\"title\":\"Riff 2\",\"artist\":\"\"," +
+            "\"tracks\":[{\"id\":\"t1\",\"name\":\"Guitar\",\"tuning\":[64,59,55,50,45,40]}]," +
+            "\"measures\":[{\"index\":0,\"timeSignature\":[4,4],\"tempo\":180}]," +
+            "\"beats\":[" +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"eighth\",\"notes\":[{\"string\":6,\"fret\":5,\"ghostNote\":true}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"eighth\",\"notes\":[{\"string\":6,\"fret\":5,\"slide\":true}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"eighth\",\"notes\":[{\"string\":6,\"fret\":5,\"hammer\":true}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"eighth\",\"notes\":[{\"string\":6,\"fret\":5,\"letRing\":true}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"eighth\",\"notes\":[{\"string\":6,\"fret\":5,\"staccato\":true}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"eighth\",\"notes\":[{\"string\":6,\"fret\":12,\"harmonic\":\"natural\"}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"eighth\",\"notes\":[{\"string\":6,\"fret\":5,\"harmonic\":\"artificial\"}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"eighth\",\"notes\":[{\"string\":6,\"fret\":5,\"bendSemitones\":2}]}" +
+            "]}";
+        TGFactory factory = new TGFactory();
+        TGSong song = SongBuilder.build(factory, (Map<String, Object>) Json.parse(json));
+        TGFactory readFactory = new TGFactory();
+        TGSong readBack = roundTrip(factory, song, readFactory);
+
+        TGTrack track = readBack.getTrack(0);
+        app.tuxguitar.song.models.TGMeasure measure = track.getMeasure(0);
+        check(measure.countBeats() == 8, "Erwartet 8 Beats, war " + measure.countBeats());
+
+        app.tuxguitar.song.models.TGNoteEffect ghostEffect = measure.getBeat(0).getVoice(0).getNote(0).getEffect();
+        check(ghostEffect.isGhostNote(), "Ghost-Note nicht erhalten");
+
+        app.tuxguitar.song.models.TGNoteEffect slideEffect = measure.getBeat(1).getVoice(0).getNote(0).getEffect();
+        check(slideEffect.isSlide(), "Slide nicht erhalten");
+
+        app.tuxguitar.song.models.TGNoteEffect hammerEffect = measure.getBeat(2).getVoice(0).getNote(0).getEffect();
+        check(hammerEffect.isHammer(), "Hammer nicht erhalten");
+
+        app.tuxguitar.song.models.TGNoteEffect letRingEffect = measure.getBeat(3).getVoice(0).getNote(0).getEffect();
+        check(letRingEffect.isLetRing(), "Let-Ring nicht erhalten");
+
+        app.tuxguitar.song.models.TGNoteEffect staccatoEffect = measure.getBeat(4).getVoice(0).getNote(0).getEffect();
+        check(staccatoEffect.isStaccato(), "Staccato nicht erhalten");
+
+        app.tuxguitar.song.models.TGNoteEffect naturalHarmonicEffect = measure.getBeat(5).getVoice(0).getNote(0).getEffect();
+        check(naturalHarmonicEffect.isHarmonic() && naturalHarmonicEffect.getHarmonic().isNatural(),
+            "Natuerliches Flageolett nicht erhalten");
+
+        app.tuxguitar.song.models.TGNoteEffect artificialHarmonicEffect = measure.getBeat(6).getVoice(0).getNote(0).getEffect();
+        check(artificialHarmonicEffect.isHarmonic() && artificialHarmonicEffect.getHarmonic().isArtificial(),
+            "Kuenstliches Flageolett nicht erhalten");
+
+        app.tuxguitar.song.models.TGNoteEffect bendEffect = measure.getBeat(7).getVoice(0).getNote(0).getEffect();
+        check(bendEffect.isBend(), "Bend nicht erhalten");
+        java.util.List<app.tuxguitar.song.models.effects.TGEffectBend.BendPoint> bendPoints = bendEffect.getBend().getPoints();
+        check(bendPoints.size() == 2, "Erwartet 2 Bend-Punkte, war " + bendPoints.size());
+        check(bendPoints.get(bendPoints.size() - 1).getValue() == 2, "Bend-Wert falsch: " + bendPoints.get(bendPoints.size() - 1).getValue());
     }
 }
