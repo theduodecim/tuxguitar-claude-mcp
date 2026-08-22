@@ -1,0 +1,5 @@
+node_modules/
+dist/
+song-writer/classes/
+song-writer/test-classes/
+song-writer/dist/
