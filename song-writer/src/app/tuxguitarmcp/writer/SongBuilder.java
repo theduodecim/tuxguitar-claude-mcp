@@ -25,9 +25,12 @@ public final class SongBuilder {
         song.setName((String) songJson.getOrDefault("title", ""));
         song.setArtist((String) songJson.getOrDefault("artist", ""));
 
+        Map<String, TGTrack> tracksById = new java.util.HashMap<>();
         List<Object> tracksJson = (List<Object>) songJson.getOrDefault("tracks", List.of());
         for (int i = 0; i < tracksJson.size(); i++) {
-            buildTrack(factory, songManager, song, i, (Map<String, Object>) tracksJson.get(i));
+            Map<String, Object> trackJson = (Map<String, Object>) tracksJson.get(i);
+            TGTrack track = buildTrack(factory, songManager, song, i, trackJson);
+            tracksById.put((String) trackJson.get("id"), track);
         }
 
         // Each measure JSON object also carries an "index" field, which we ignore
@@ -39,12 +42,12 @@ public final class SongBuilder {
         }
 
         List<Object> beatsJson = (List<Object>) songJson.getOrDefault("beats", List.of());
-        NoteBuilder.applyBeats(factory, songManager, song, beatsJson);
+        NoteBuilder.applyBeats(factory, songManager, song, beatsJson, tracksById);
 
         return song;
     }
 
-    private static void buildTrack(TGFactory factory, TGSongManager songManager, TGSong song, int index, Map<String, Object> trackJson) {
+    private static TGTrack buildTrack(TGFactory factory, TGSongManager songManager, TGSong song, int index, Map<String, Object> trackJson) {
         // newSong() already creates one default track; reuse it for the first
         // JSON track instead of adding a second one on top of it.
         TGTrack track = (index == 0) ? song.getTrack(0) : songManager.addTrack(song);
@@ -57,6 +60,7 @@ public final class SongBuilder {
             strings.add(TGSongManager.newString(factory, i + 1, pitch));
         }
         track.setStrings(strings);
+        return track;
     }
 
     @SuppressWarnings("unchecked")

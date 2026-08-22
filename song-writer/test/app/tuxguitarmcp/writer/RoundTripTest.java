@@ -21,6 +21,7 @@ public final class RoundTripTest {
     public static void main(String[] args) throws Exception {
         testStructure();
         testMultipleMeasures();
+        testNotesAndEffects();
         if (failures > 0) {
             System.err.println(failures + " Pruefung(en) fehlgeschlagen.");
             System.exit(1);
@@ -116,5 +117,48 @@ public final class RoundTripTest {
             check(header.getTempo().getQuarterValue() == expectedTempos[i],
                 "Takt " + i + ": Tempo falsch: " + header.getTempo().getQuarterValue());
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void testNotesAndEffects() throws Exception {
+        String json = "{" +
+            "\"title\":\"Riff\",\"artist\":\"\"," +
+            "\"tracks\":[{\"id\":\"t1\",\"name\":\"Guitar\",\"tuning\":[64,59,55,50,45,40]}]," +
+            "\"measures\":[{\"index\":0,\"timeSignature\":[4,4],\"tempo\":180}]," +
+            "\"beats\":[" +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"16th\",\"notes\":[{\"string\":6,\"fret\":0,\"palmMute\":true}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"16th\",\"notes\":[{\"string\":6,\"fret\":0,\"deadNote\":true}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"eighth\",\"notes\":[{\"string\":6,\"fret\":3,\"tremoloPicking\":true},{\"string\":5,\"fret\":5}]}" +
+            "]}";
+        TGFactory factory = new TGFactory();
+        TGSong song = SongBuilder.build(factory, (Map<String, Object>) Json.parse(json));
+        TGFactory readFactory = new TGFactory();
+        TGSong readBack = roundTrip(factory, song, readFactory);
+
+        TGTrack track = readBack.getTrack(0);
+        app.tuxguitar.song.models.TGMeasure measure = track.getMeasure(0);
+        check(measure.countBeats() == 3, "Erwartet 3 Beats, war " + measure.countBeats());
+
+        app.tuxguitar.song.models.TGBeat beat1 = measure.getBeat(0);
+        app.tuxguitar.song.models.TGNote note1 = beat1.getVoice(0).getNote(0);
+        check(note1.getString() == 6 && note1.getValue() == 0, "Note 1 falsch: string=" + note1.getString() + " value=" + note1.getValue());
+        check(note1.getEffect().isPalmMute(), "Palm-Mute nicht erhalten");
+
+        app.tuxguitar.song.models.TGBeat beat2 = measure.getBeat(1);
+        app.tuxguitar.song.models.TGNote note2 = beat2.getVoice(0).getNote(0);
+        check(note2.getEffect().isDeadNote(), "Dead-Note nicht erhalten");
+
+        app.tuxguitar.song.models.TGBeat beat3 = measure.getBeat(2);
+        check(beat3.getVoice(0).countNotes() == 2, "Erwartet 2 Noten im Akkord-Beat, war " + beat3.getVoice(0).countNotes());
+        // GP5 speichert Akkord-Noten nicht in Einfuege-, sondern in Saitenreihenfolge;
+        // die Tremolo-Picking-Note wird deshalb ueber ihre Saitennummer gesucht statt per Index 0.
+        app.tuxguitar.song.models.TGNote tremoloNote = null;
+        for (int i = 0; i < beat3.getVoice(0).countNotes(); i++) {
+            app.tuxguitar.song.models.TGNote candidate = beat3.getVoice(0).getNote(i);
+            if (candidate.getString() == 6) {
+                tremoloNote = candidate;
+            }
+        }
+        check(tremoloNote != null && tremoloNote.getEffect().isTremoloPicking(), "Tremolo-Picking nicht erhalten");
     }
 }
