@@ -14,7 +14,7 @@
 
 - Java-Build: Eclipse Temurin JDK 21 unter `C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot` (bereits installiert). Kein Maven, keine Fremd-JARs — nur JDK-Bordmittel (`javac`, `jar`) plus die beiden TuxGuitar-JARs als Klassenpfad.
 - Java-Laufzeit (Ausführung des fertigen Tools): TuxGuitars eigene gebündelte JRE unter `C:\Program Files\tuxguitar\jre\bin\java.exe` (OpenJDK 21, exakt kompatibel zur Build-Bytecode-Version) — Endnutzer brauchen zur Laufzeit kein separates JDK.
-- TuxGuitar-Installationspfad ist fix: `C:\Program Files\tuxguitar`. Referenzierte JARs: `lib\tuxguitar-lib.jar` (Song-Modell, Manager-Klassen) und `share\plugins\tuxguitar-gtp.jar` (GP5-Reader/-Writer).
+- TuxGuitar-Installationspfad ist fix: `C:\Program Files\tuxguitar`. Referenzierte JARs: `lib\tuxguitar-lib.jar` (Song-Modell, Manager-Klassen), `share\plugins\tuxguitar-gtp.jar` (GP5-Reader/-Writer) und `lib\tuxguitar-gm-utils.jar` (wird intern von `GP5OutputStream`/`GTPOutputStream` für `GMChannelRouter` benötigt — ohne dieses dritte JAR auf dem **Laufzeit**-Klassenpfad schlägt jeder Schreibvorgang mit `NoClassDefFoundError` fehl; beim reinen Kompilieren mit `javac` wird es nicht gebraucht). Erkenntnis aus Task 3 (Ruling im Ledger).
 - Node/TypeScript-Stack exakt wie `reaper-claude-mcp`: `@modelcontextprotocol/sdk` `^1.12.0`, `zod` `^3.23.8`, `typescript` `^5.7.2`, `vitest` `^2.1.8`, `@types/node` `^22.10.0`, ESM (`"type": "module"`), `tsconfig` mit `module`/`moduleResolution: NodeNext`.
 - MCP-Tool-Beschreibungen und Fehlermeldungen auf Deutsch (wie bei `reaper-claude-mcp`); Bezeichner/Kommentare im Code auf Englisch.
 - Projektwurzel: `C:\Users\dgugg\Music\Claude-TuxGuitar-Projekte\tuxguitar-claude-mcp\` (Git-Repo-Root ist `C:\Users\dgugg\Music\Claude-TuxGuitar-Projekte\`, bereits initialisiert).
@@ -1010,7 +1010,7 @@ git commit -m "feat(song-writer): place notes, chords and tab effects (palm mute
 
 **Interfaces:**
 - Consumes: `SongBuilder.build` (Task 3/4).
-- Produces: CLI-Vertrag, den `bridge-client.ts` (Task 7) aufruft: `java -cp "<jar>;<tuxguitar-lib.jar>;<tuxguitar-gtp.jar>" app.tuxguitarmcp.writer.Main --ping` → druckt `ok`, Exit 0. `... Main <song.json> <output.gp5>` → schreibt Datei, druckt `written: <pfad>`, Exit 0; bei Fehler nicht abgefangene Exception mit Stacktrace auf stderr, Exit ≠ 0.
+- Produces: CLI-Vertrag, den `bridge-client.ts` (Task 7) aufruft: `java -cp "<jar>;<tuxguitar-lib.jar>;<tuxguitar-gtp.jar>;<tuxguitar-gm-utils.jar>" app.tuxguitarmcp.writer.Main --ping` → druckt `ok`, Exit 0. `... Main <song.json> <output.gp5>` → schreibt Datei, druckt `written: <pfad>`, Exit 0; bei Fehler nicht abgefangene Exception mit Stacktrace auf stderr, Exit ≠ 0. (Das dritte JAR ist zur Laufzeit nötig — siehe Global Constraints / Task 3.)
 
 - [ ] **Step 1: `Main.java` implementieren**
 
@@ -1094,15 +1094,16 @@ Run:
 powershell -ExecutionPolicy Bypass -File song-writer\build.ps1
 $lib = "C:\Program Files\tuxguitar\lib\tuxguitar-lib.jar"
 $gtp = "C:\Program Files\tuxguitar\share\plugins\tuxguitar-gtp.jar"
+$gm = "C:\Program Files\tuxguitar\lib\tuxguitar-gm-utils.jar"
 $jre = "C:\Program Files\tuxguitar\jre\bin\java.exe"
-& $jre -cp "song-writer\dist\tuxguitar-song-writer.jar;$lib;$gtp" app.tuxguitarmcp.writer.Main --ping
+& $jre -cp "song-writer\dist\tuxguitar-song-writer.jar;$lib;$gtp;$gm" app.tuxguitarmcp.writer.Main --ping
 ```
-Expected: `ok`, Exit-Code 0 — bestätigt, dass die mit dem Temurin-JDK gebaute Klasse mit TuxGuitars gebündelter JRE läuft.
+Expected: `ok`, Exit-Code 0 — bestätigt, dass die mit dem Temurin-JDK gebaute Klasse mit TuxGuitars gebündelter JRE läuft. `tuxguitar-gm-utils.jar` ist zur Laufzeit erforderlich (siehe Global Constraints — Task 3 hat das per echtem Debugging verifiziert, `GTPOutputStream` braucht intern `GMChannelRouter`); ohne dieses dritte JAR schlägt das Schreiben mit `NoClassDefFoundError` fehl.
 
 Zusätzlich mit einer Beispieldatei aus Task 4 testen:
 ```powershell
 '{"title":"Smoke Test","artist":"Claude","tracks":[{"id":"t1","name":"Guitar","tuning":[64,59,55,50,45,40]}],"measures":[{"index":0,"timeSignature":[4,4],"tempo":180}],"beats":[{"trackId":"t1","measureIndex":0,"duration":"quarter","notes":[{"string":6,"fret":0,"palmMute":true}]}]}' | Out-File -Encoding utf8 song.json
-& $jre -cp "song-writer\dist\tuxguitar-song-writer.jar;$lib;$gtp" app.tuxguitarmcp.writer.Main song.json smoke.gp5
+& $jre -cp "song-writer\dist\tuxguitar-song-writer.jar;$lib;$gtp;$gm" app.tuxguitarmcp.writer.Main song.json smoke.gp5
 ```
 Expected: `written: smoke.gp5`, Datei `smoke.gp5` existiert.
 
@@ -1392,6 +1393,7 @@ describe("BridgeClient", () => {
     writerJar: "C:\\fake\\writer.jar",
     tuxguitarLib: "C:\\fake\\tuxguitar-lib.jar",
     tuxguitarGtpPlugin: "C:\\fake\\tuxguitar-gtp.jar",
+    tuxguitarGmUtils: "C:\\fake\\tuxguitar-gm-utils.jar",
     workDir: "C:\\fake\\work",
   };
 
@@ -1408,7 +1410,7 @@ describe("BridgeClient", () => {
       options.javaBin,
       [
         "-cp",
-        [options.writerJar, options.tuxguitarLib, options.tuxguitarGtpPlugin].join(";"),
+        [options.writerJar, options.tuxguitarLib, options.tuxguitarGtpPlugin, options.tuxguitarGmUtils].join(";"),
         "app.tuxguitarmcp.writer.Main",
         "--ping",
       ],
@@ -1460,6 +1462,7 @@ export interface BridgeClientOptions {
   writerJar: string;
   tuxguitarLib: string;
   tuxguitarGtpPlugin: string;
+  tuxguitarGmUtils: string;
   workDir: string;
 }
 
@@ -1477,8 +1480,8 @@ export class BridgeClient {
   }
 
   private classpath(): string {
-    const { writerJar, tuxguitarLib, tuxguitarGtpPlugin } = this.options;
-    return [writerJar, tuxguitarLib, tuxguitarGtpPlugin].join(";");
+    const { writerJar, tuxguitarLib, tuxguitarGtpPlugin, tuxguitarGmUtils } = this.options;
+    return [writerJar, tuxguitarLib, tuxguitarGtpPlugin, tuxguitarGmUtils].join(";");
   }
 
   private run(args: string[]): Promise<string> {
@@ -2064,6 +2067,7 @@ const bridge = new BridgeClient({
   writerJar: path.join(moduleDir, "..", "song-writer", "dist", "tuxguitar-song-writer.jar"),
   tuxguitarLib: path.join(TUXGUITAR_HOME, "lib", "tuxguitar-lib.jar"),
   tuxguitarGtpPlugin: path.join(TUXGUITAR_HOME, "share", "plugins", "tuxguitar-gtp.jar"),
+  tuxguitarGmUtils: path.join(TUXGUITAR_HOME, "lib", "tuxguitar-gm-utils.jar"),
   workDir,
 });
 
