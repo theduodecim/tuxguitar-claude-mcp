@@ -30,6 +30,9 @@ public final class SongBuilder {
             buildTrack(factory, songManager, song, i, (Map<String, Object>) tracksJson.get(i));
         }
 
+        // Each measure JSON object also carries an "index" field, which we ignore
+        // here: measures are always built in array order, so the array position
+        // is the authoritative index.
         List<Object> measuresJson = (List<Object>) songJson.getOrDefault("measures", List.of());
         for (int i = 0; i < measuresJson.size(); i++) {
             buildMeasure(factory, songManager, song, i, (Map<String, Object>) measuresJson.get(i));
@@ -59,11 +62,20 @@ public final class SongBuilder {
     @SuppressWarnings("unchecked")
     private static void buildMeasure(TGFactory factory, TGSongManager songManager, TGSong song, int index, Map<String, Object> measureJson) {
         // newSong() already creates one default measure header; reuse it for
-        // the first JSON measure, appending (cloning the last header) for the rest.
+        // the first JSON measure. For the rest, addNewMeasure(song, N) does NOT
+        // append at N's current list position: it treats N as the new header's
+        // 1-based "number" and inserts it right after number N-1 (or, for N==1,
+        // hard-codes inserting a fresh header *before* the existing first one).
+        // Passing countMeasureHeaders() (the pre-insert count) as N therefore hits
+        // that N==1 front-insert special case on the very first append and produces
+        // wrong templates afterwards. Passing countMeasureHeaders() + 1 makes N
+        // strictly greater than any existing number, so it always appends at the
+        // true end; fetch the header by its resulting last list position afterwards
+        // rather than by the JSON loop index, since the two only coincide by luck.
         if (index > 0) {
-            songManager.addNewMeasure(song, song.countMeasureHeaders());
+            songManager.addNewMeasure(song, song.countMeasureHeaders() + 1);
         }
-        TGMeasureHeader header = song.getMeasureHeader(index);
+        TGMeasureHeader header = song.getMeasureHeader(song.countMeasureHeaders() - 1);
 
         List<Object> timeSignature = (List<Object>) measureJson.get("timeSignature");
         int numerator = ((Double) timeSignature.get(0)).intValue();

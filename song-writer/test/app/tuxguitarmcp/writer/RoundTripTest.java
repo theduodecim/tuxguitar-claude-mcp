@@ -20,6 +20,7 @@ public final class RoundTripTest {
 
     public static void main(String[] args) throws Exception {
         testStructure();
+        testMultipleMeasures();
         if (failures > 0) {
             System.err.println(failures + " Pruefung(en) fehlgeschlagen.");
             System.exit(1);
@@ -82,5 +83,38 @@ public final class RoundTripTest {
         check(header.getTimeSignature().getNumerator() == 4, "Taktart-Zaehler falsch: " + header.getTimeSignature().getNumerator());
         check(header.getTimeSignature().getDenominator().getValue() == 4, "Taktart-Nenner falsch");
         check(header.getTempo().getQuarterValue() == 180, "Tempo falsch: " + header.getTempo().getQuarterValue());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void testMultipleMeasures() throws Exception {
+        String json = "{" +
+            "\"title\":\"Multi-Measure Song\",\"artist\":\"Claude\"," +
+            "\"tracks\":[{\"id\":\"t1\",\"name\":\"Guitar\",\"tuning\":[64,59,55,50,45,40]}]," +
+            "\"measures\":[" +
+                "{\"index\":0,\"timeSignature\":[4,4],\"tempo\":180}," +
+                "{\"index\":1,\"timeSignature\":[3,4],\"tempo\":120}," +
+                "{\"index\":2,\"timeSignature\":[6,8],\"tempo\":90}" +
+            "]," +
+            "\"beats\":[]" +
+            "}";
+        TGFactory factory = new TGFactory();
+        TGSong song = SongBuilder.build(factory, (Map<String, Object>) Json.parse(json));
+
+        TGFactory readFactory = new TGFactory();
+        TGSong readBack = roundTrip(factory, song, readFactory);
+
+        check(readBack.countMeasureHeaders() == 3, "Erwartet 3 Takte, war " + readBack.countMeasureHeaders());
+
+        int[][] expectedTimeSignatures = {{4, 4}, {3, 4}, {6, 8}};
+        int[] expectedTempos = {180, 120, 90};
+        for (int i = 0; i < 3; i++) {
+            TGMeasureHeader header = readBack.getMeasureHeader(i);
+            check(header.getTimeSignature().getNumerator() == expectedTimeSignatures[i][0],
+                "Takt " + i + ": Taktart-Zaehler falsch: " + header.getTimeSignature().getNumerator());
+            check(header.getTimeSignature().getDenominator().getValue() == expectedTimeSignatures[i][1],
+                "Takt " + i + ": Taktart-Nenner falsch: " + header.getTimeSignature().getDenominator().getValue());
+            check(header.getTempo().getQuarterValue() == expectedTempos[i],
+                "Takt " + i + ": Tempo falsch: " + header.getTempo().getQuarterValue());
+        }
     }
 }
