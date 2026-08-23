@@ -6,6 +6,7 @@ import app.tuxguitar.io.gtp.GP5InputStream;
 import app.tuxguitar.io.gtp.GP5OutputStream;
 import app.tuxguitar.io.gtp.GTPSettings;
 import app.tuxguitar.song.factory.TGFactory;
+import app.tuxguitar.song.models.TGDuration;
 import app.tuxguitar.song.models.TGMeasureHeader;
 import app.tuxguitar.song.models.TGSong;
 import app.tuxguitar.song.models.TGTrack;
@@ -23,6 +24,7 @@ public final class RoundTripTest {
         testMultipleMeasures();
         testNotesAndEffects();
         testRemainingEffects();
+        testBeatsAcrossMeasures();
         if (failures > 0) {
             System.err.println(failures + " Pruefung(en) fehlgeschlagen.");
             System.exit(1);
@@ -220,5 +222,85 @@ public final class RoundTripTest {
         java.util.List<app.tuxguitar.song.models.effects.TGEffectBend.BendPoint> bendPoints = bendEffect.getBend().getPoints();
         check(bendPoints.size() == 2, "Erwartet 2 Bend-Punkte, war " + bendPoints.size());
         check(bendPoints.get(bendPoints.size() - 1).getValue() == 2, "Bend-Wert falsch: " + bendPoints.get(bendPoints.size() - 1).getValue());
+    }
+
+    // Regressionstest fuer die Beat-Platzierung jenseits von Takt 0. Zwei Fehler konnten sich
+    // hier gegenseitig verstecken: addNewMeasure legt in jedem Takt ab Index 1 auf jeder Spur
+    // bereits einen ganztaktigen Pausen-Beat an, und der Tick-Cursor startete pro Takt bei 0,
+    // obwohl setPreciseStart/getPreciseStart eine ueber den ganzen Song absolute Skala sind.
+    // Der Test prueft deshalb nicht nur, dass Noten irgendwo ankommen, sondern den exakten
+    // Beat-Count je Takt und den exakten Start-Tick jedes Beats in Takt 1.
+    @SuppressWarnings("unchecked")
+    private static void testBeatsAcrossMeasures() throws Exception {
+        String json = "{" +
+            "\"title\":\"Two Bars\",\"artist\":\"\"," +
+            "\"tracks\":[{\"id\":\"t1\",\"name\":\"Guitar\",\"tuning\":[64,59,55,50,45,40]}]," +
+            "\"measures\":[" +
+                "{\"index\":0,\"timeSignature\":[4,4],\"tempo\":120}," +
+                "{\"index\":1,\"timeSignature\":[4,4],\"tempo\":120}" +
+            "]," +
+            "\"beats\":[" +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"quarter\",\"notes\":[{\"string\":6,\"fret\":1}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"quarter\",\"notes\":[{\"string\":6,\"fret\":2}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"quarter\",\"notes\":[{\"string\":6,\"fret\":3}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":0,\"duration\":\"quarter\",\"notes\":[{\"string\":6,\"fret\":4}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":1,\"duration\":\"quarter\",\"notes\":[{\"string\":5,\"fret\":5}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":1,\"duration\":\"quarter\",\"notes\":[{\"string\":5,\"fret\":6}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":1,\"duration\":\"quarter\",\"notes\":[{\"string\":5,\"fret\":7}]}," +
+                "{\"trackId\":\"t1\",\"measureIndex\":1,\"duration\":\"quarter\",\"notes\":[{\"string\":5,\"fret\":8}]}" +
+            "]}";
+        TGFactory factory = new TGFactory();
+        TGSong song = SongBuilder.build(factory, (Map<String, Object>) Json.parse(json));
+        TGFactory readFactory = new TGFactory();
+        TGSong readBack = roundTrip(factory, song, readFactory);
+
+        TGTrack track = readBack.getTrack(0);
+        check(track.countMeasures() == 2, "Erwartet 2 Takte, war " + track.countMeasures());
+
+        app.tuxguitar.song.models.TGMeasure measure0 = track.getMeasure(0);
+        app.tuxguitar.song.models.TGMeasure measure1 = track.getMeasure(1);
+        check(measure0.countBeats() == 4, "Takt 0: erwartet 4 Beats, war " + measure0.countBeats());
+        check(measure1.countBeats() == 4, "Takt 1: erwartet 4 Beats, war " + measure1.countBeats());
+        if (measure0.countBeats() < 4 || measure1.countBeats() < 4) {
+            return;
+        }
+
+        // Auf der Lese-Seite wird bewusst die getStart()-Skala geprueft statt getPreciseStart():
+        // GP5InputStream setzt an den eingelesenen Beats nur setStart(), getPreciseStart()
+        // liefert dort null (der Rueckgabetyp ist Long, nicht long).
+        TGDuration quarter = readFactory.newDuration();
+        quarter.setValue(TGDuration.QUARTER);
+        long quarterTicks = quarter.getTime();
+
+        // Takt 1 muss exakt eine volle Taktlaenge nach Takt 0 beginnen.
+        check(measure1.getStart() == measure0.getStart() + measure0.getLength(),
+            "Takt 1 startet nicht direkt nach Takt 0: " + measure1.getStart()
+                + " statt " + (measure0.getStart() + measure0.getLength()));
+
+        for (int i = 0; i < 4; i++) {
+            long expected0 = measure0.getStart() + i * quarterTicks;
+            app.tuxguitar.song.models.TGBeat beat0 = measure0.getBeat(i);
+            check(beat0.getStart() == expected0,
+                "Takt 0, Beat " + i + ": Start-Tick " + beat0.getStart() + " statt " + expected0);
+            checkSingleNote("Takt 0, Beat " + i, beat0, 6, i + 1);
+
+            long expected1 = measure1.getStart() + i * quarterTicks;
+            app.tuxguitar.song.models.TGBeat beat1 = measure1.getBeat(i);
+            check(beat1.getStart() == expected1,
+                "Takt 1, Beat " + i + ": Start-Tick " + beat1.getStart() + " statt " + expected1);
+            checkSingleNote("Takt 1, Beat " + i, beat1, 5, i + 5);
+        }
+    }
+
+    private static void checkSingleNote(String label, app.tuxguitar.song.models.TGBeat beat, int expectedString, int expectedFret) {
+        int noteCount = beat.getVoice(0).countNotes();
+        check(noteCount == 1, label + ": erwartet 1 Note, war " + noteCount);
+        if (noteCount != 1) {
+            return;
+        }
+        app.tuxguitar.song.models.TGNote note = beat.getVoice(0).getNote(0);
+        check(note.getString() == expectedString && note.getValue() == expectedFret,
+            label + ": falsche Note string=" + note.getString() + " fret=" + note.getValue()
+                + " (erwartet string=" + expectedString + " fret=" + expectedFret + ")");
     }
 }

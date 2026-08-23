@@ -49,6 +49,29 @@ final class NoteBuilder {
     // testMultipleMeasures mit "beats":[]), daher ist das Weglassen hier unkritisch fuer
     // Task 4; vollstaendiges Auffuellen mit Pausen waere ggf. Aufgabe eines spaeteren Tasks.
     //
+    // Per Probe gegen die echten Jars verifiziert (Ausgangspunkt: Beats landeten ab Takt 1 im
+    // falschen Takt) sind ausserdem zwei Punkte, die beide beim ersten Befuellen eines
+    // (Track, Takt)-Paares behandelt werden muessen:
+    //
+    // 1. songManager.addNewMeasure(song, N) legt KEINEN leeren Takt an: der neue Takt ist auf
+    //    JEDER Spur bereits mit einem ganztaktigen Pausen-Beat vorbefuellt (Probe: nach
+    //    newSong() + 2x addNewMeasure ergab countBeats() je Spur 0, 1, 1 - nur der von
+    //    newSong() erzeugte Takt 0 ist wirklich leer; addTrack(song) selbst fuellt nichts vor).
+    //    Ohne Entfernen dieses Beats haette ein 4/4-Takt mit vier Vierteln fuenf Beats.
+    //    measureManager.cleanMeasure(measure) leert den Takt vollstaendig (Bytecode: Schleife
+    //    ueber removeBeat(getBeat(0)), solange countBeats() > 0) und laesst getPreciseStart()
+    //    unveraendert - daher hier statt einer eigenen Entfernungs-Schleife.
+    //
+    // 2. setPreciseStart/getPreciseStart sind eine ueber den GESAMTEN Song absolute Tick-Skala,
+    //    keine taktrelative. Der Cursor muss deshalb pro Takt mit measure.getPreciseStart()
+    //    starten, nicht mit 0. Auch Takt 0 beginnt nicht bei 0: die Probe liefert dort
+    //    getPreciseStart() == 2882880 (entspricht getStart() == 960, also einer Viertelnote
+    //    Vorlauf), Takt 1 dann 14414400 usw.
+    //
+    // Auf der LESE-Seite gilt das nicht spiegelbildlich: GP5InputStream setzt an den
+    // eingelesenen Beats nur setStart(); getPreciseStart() liefert dort null (Rueckgabetyp ist
+    // Long, nicht long). RoundTripTest prueft Start-Ticks deshalb ueber getStart().
+    //
     // Weitere per Roundtrip-Probe verifizierte Abweichung: Das GP5-Format speichert die Noten
     // eines Akkord-Beats nicht in Einfuege-Reihenfolge, sondern (beim Wiedereinlesen) sortiert
     // nach Saitennummer aufsteigend. RoundTripTest sucht die Tremolo-Picking-Note deshalb ueber
@@ -63,10 +86,16 @@ final class NoteBuilder {
             String trackId = (String) beatJson.get("trackId");
             int measureIndex = ((Double) beatJson.get("measureIndex")).intValue();
             String cursorKey = trackId + "#" + measureIndex;
-            long tick = tickCursor.getOrDefault(cursorKey, 0L);
 
             TGTrack track = tracksById.get(trackId);
             TGMeasure measure = track.getMeasure(measureIndex);
+
+            Long cursor = tickCursor.get(cursorKey);
+            if (cursor == null) {
+                measureManager.cleanMeasure(measure);
+                cursor = measure.getPreciseStart();
+            }
+            long tick = cursor;
 
             TGDuration duration = factory.newDuration();
             duration.setValue(durationValue((String) beatJson.get("duration")));
