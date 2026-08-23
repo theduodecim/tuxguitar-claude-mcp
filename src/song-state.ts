@@ -115,8 +115,20 @@ export function addBeats(
   measureIndex: number,
   beats: Array<Omit<BeatSpec, "trackId" | "measureIndex">>
 ): void {
-  findTrack(trackId);
+  const track = findTrack(trackId);
   findMeasure(measureIndex);
+  // Erst alles pruefen, dann erst einfuegen: eine Note mit einer Saite ausserhalb der
+  // Stimmung wird von TuxGuitar beim Schreiben still verworfen (der ganze Beat fehlt dann
+  // in der .gp5-Datei), ohne dass der Java-Prozess einen Fehler meldet.
+  for (const beat of beats) {
+    for (const note of beat.notes) {
+      if (note.string < 1 || note.string > track.tuning.length) {
+        throw new Error(
+          `Saite ${note.string} existiert nicht im Track ${trackId}: erlaubt sind 1 bis ${track.tuning.length}`
+        );
+      }
+    }
+  }
   for (const beat of beats) {
     state.beats.push({ trackId, measureIndex, ...beat });
   }

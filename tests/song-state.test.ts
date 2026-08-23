@@ -73,4 +73,31 @@ describe("song-state", () => {
     clearMeasure(track.id, 0);
     expect(getState().beats).toHaveLength(0);
   });
+
+  it("rejects notes on a string beyond the track's tuning", () => {
+    const track = createTrack("Guitar", [64, 59, 55, 50, 45, 40]);
+    addMeasure([4, 4], 180);
+    expect(() =>
+      addBeats(track.id, 0, [{ duration: "quarter", notes: [{ string: 9, fret: 3 }] }])
+    ).toThrow(`Saite 9 existiert nicht im Track ${track.id}: erlaubt sind 1 bis 6`);
+  });
+
+  it("rejects string 0 and adds nothing when a later beat is invalid", () => {
+    const track = createTrack("Bass", [43, 38, 33, 28]);
+    addMeasure([4, 4], 180);
+    expect(() =>
+      addBeats(track.id, 0, [
+        { duration: "quarter", notes: [{ string: 1, fret: 3 }] },
+        { duration: "quarter", notes: [{ string: 0, fret: 3 }] },
+      ])
+    ).toThrow(`Saite 0 existiert nicht im Track ${track.id}: erlaubt sind 1 bis 4`);
+    expect(getState().beats).toHaveLength(0);
+  });
+
+  it("accepts a note on the highest valid string", () => {
+    const track = createTrack("Bass", [43, 38, 33, 28]);
+    addMeasure([4, 4], 180);
+    addBeats(track.id, 0, [{ duration: "quarter", notes: [{ string: 4, fret: 3 }] }]);
+    expect(getState().beats).toHaveLength(1);
+  });
 });
