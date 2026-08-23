@@ -16,9 +16,10 @@ libraries themselves) which serializes it to a real `.gp5` file.
 
 ## Requirements
 
-- **Windows**, with **TuxGuitar installed at its default location** (`C:\Program Files\tuxguitar`).
-  The server shells out to the JRE bundled with that install (`jre\bin\java.exe`) and to TuxGuitar's
-  own libraries to write valid `.gp5` files — TuxGuitar itself does not need to be running.
+- **Windows**, with **TuxGuitar installed**. The server shells out to the JRE bundled with that
+  install (`jre\bin\java.exe`) and to TuxGuitar's own libraries to write valid `.gp5` files —
+  TuxGuitar itself does not need to be running. Defaults to `C:\Program Files\tuxguitar`; override
+  with the `TUXGUITAR_HOME` environment variable if yours is installed elsewhere.
 - **Node.js** (18+) for the MCP server.
 - **Java 21** to *build* the Java helper once (e.g. [Eclipse Temurin JDK
   21](https://adoptium.net/)). It is not needed at runtime — TuxGuitar's bundled JRE handles that.
@@ -61,6 +62,12 @@ Add it to `mcpServers` in your Claude Code config (globally in `~/.claude.json`,
 }
 ```
 
+If TuxGuitar isn't installed at `C:\Program Files\tuxguitar`, set `TUXGUITAR_HOME` in `env`:
+
+```json
+"env": { "TUXGUITAR_HOME": "D:\\Apps\\tuxguitar" }
+```
+
 Restart Claude Code so it picks up the new server.
 
 ## Tools
@@ -94,14 +101,15 @@ Restart Claude Code so it picks up the new server.
   accepted.
 - Measures with no beats stay inconsistent: measure 0 is genuinely empty, later measures keep
   TuxGuitar's own auto-filled rest beat.
-- Windows-only, and assumes the default TuxGuitar install path.
+- Windows-only.
 
 ## Troubleshooting
 
 - **"Unknown track_id" / "Unknown measure_index"**: check the order of calls — tracks and measures
   must exist before `add_beats` references them.
 - **`tuxguitar_ping` fails**: check that `song-writer\dist\tuxguitar-song-writer.jar` exists (rerun
-  `build.ps1`) and that TuxGuitar is still installed at `C:\Program Files\tuxguitar`.
+  `build.ps1`) and that `TUXGUITAR_HOME` (or the default `C:\Program Files\tuxguitar`) points at a
+  real TuxGuitar install.
 
 ## License
 

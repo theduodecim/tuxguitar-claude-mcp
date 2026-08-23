@@ -11,7 +11,7 @@ import { registerMeasureTools } from "./tools/measures.js";
 import { registerNoteTools } from "./tools/notes.js";
 import { registerUtilityTools } from "./tools/utility.js";
 
-const TUXGUITAR_HOME = "C:\\Program Files\\tuxguitar";
+const TUXGUITAR_HOME = process.env.TUXGUITAR_HOME ?? "C:\\Program Files\\tuxguitar";
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 
 const workDir = path.join(os.tmpdir(), "tuxguitar-mcp");
