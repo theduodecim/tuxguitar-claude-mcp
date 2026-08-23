@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export interface BridgeClientOptions {
@@ -21,6 +21,9 @@ export class BridgeClient {
   async saveSong(song: unknown, outputPath: string): Promise<string> {
     const jsonPath = path.join(this.options.workDir, "song.json");
     await writeFile(jsonPath, JSON.stringify(song), "utf-8");
+    // Sonst schlaegt der FileOutputStream in Main.java mit einer rohen
+    // java.io.FileNotFoundException auf, die als Stacktrace beim MCP-Aufrufer landet.
+    await mkdir(path.dirname(outputPath), { recursive: true });
     return this.run([jsonPath, outputPath]);
   }
 

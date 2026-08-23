@@ -3,10 +3,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mocks = vi.hoisted(() => ({
   execFile: vi.fn(),
   writeFile: vi.fn(),
+  mkdir: vi.fn(),
 }));
 
 vi.mock("node:child_process", () => ({ execFile: mocks.execFile }));
-vi.mock("node:fs/promises", () => ({ writeFile: mocks.writeFile }));
+vi.mock("node:fs/promises", () => ({ writeFile: mocks.writeFile, mkdir: mocks.mkdir }));
 
 import { BridgeClient } from "../src/bridge-client.js";
 
@@ -14,6 +15,7 @@ describe("BridgeClient", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.writeFile.mockResolvedValue(undefined);
+    mocks.mkdir.mockResolvedValue(undefined);
   });
 
   const options = {
@@ -60,6 +62,17 @@ describe("BridgeClient", () => {
       JSON.stringify({ title: "X" }),
       "utf-8"
     );
+  });
+
+  it("creates the output directory before invoking Main", async () => {
+    mocks.execFile.mockImplementation((_bin: string, _args: string[], cb: any) => {
+      cb(null, "written\n", "");
+    });
+
+    const client = new BridgeClient(options);
+    await client.saveSong({ title: "X" }, "C:\\fake\\out\\nested\\song.gp5");
+
+    expect(mocks.mkdir).toHaveBeenCalledWith("C:\\fake\\out\\nested", { recursive: true });
   });
 
   it("rejects with stderr text when the process fails", async () => {
