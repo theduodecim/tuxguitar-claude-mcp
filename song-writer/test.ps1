@@ -1,6 +1,6 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
-$jdkBin = "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin"
+$jdkBin = Join-Path $env:JAVA_HOME "bin"
 $tuxguitarLib = "C:\Program Files\tuxguitar\lib\tuxguitar-lib.jar"
 $tuxguitarGtp = "C:\Program Files\tuxguitar\share\plugins\tuxguitar-gtp.jar"
 $tuxguitarGmUtils = "C:\Program Files\tuxguitar\lib\tuxguitar-gm-utils.jar"
@@ -28,3 +28,4 @@ if ($LASTEXITCODE -ne 0) { throw "JsonTest fehlgeschlagen" }
 if ($LASTEXITCODE -ne 0) { throw "RoundTripTest fehlgeschlagen" }
 
 Write-Output "Alle Java-Tests erfolgreich."
+

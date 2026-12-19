@@ -1,6 +1,6 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
-$jdkBin = "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin"
+$jdkBin = Join-Path $env:JAVA_HOME "bin"
 $tuxguitarLib = "C:\Program Files\tuxguitar\lib\tuxguitar-lib.jar"
 $tuxguitarGtp = "C:\Program Files\tuxguitar\share\plugins\tuxguitar-gtp.jar"
 
@@ -21,3 +21,4 @@ $jarPath = Join-Path $distDir "tuxguitar-song-writer.jar"
 if ($LASTEXITCODE -ne 0) { throw "jar-Erstellung fehlgeschlagen" }
 
 Write-Output "OK: $jarPath"
+

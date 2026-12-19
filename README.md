@@ -114,3 +114,28 @@ Restart Claude Code so it picks up the new server.
 ## License
 
 [MIT](LICENSE)
+
+## Windows compatibility - Duodecim fork
+
+The build and test scripts use JAVA_HOME instead of a
+hardcoded JDK installation path.
+
+Verified environment:
+
+- Windows
+- Eclipse Temurin JDK 21.0.13.1
+- Node.js 22
+- Java compilation and tests: PASS
+- TypeScript compilation: PASS
+- Vitest: 28/28 tests passed
+
+If JAVA_HOME is not inherited by the current PowerShell session:
+
+    $env:JAVA_HOME = [Environment]::GetEnvironmentVariable("JAVA_HOME", "Machine")
+    $env:Path = "$env:JAVA_HOME\bin;$env:Path"
+
+This fork is also used as an experimental MCP server
+for DuodecimModel SMTR Lab:
+
+https://github.com/theduodecim/testing_small_models_with_Weight-Space-Programming
+
